@@ -1,5 +1,8 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { matchCountry, normalizeDialogue, type CountryEntity, type NpcProfile } from '@life-abroad/shared';
+import {
+  clausesOf, DEFAULT_INTENT_LEXICON, matchCountry, normalizeDialogue, normalizeWithLexicon,
+  type CountryEntity, type NpcProfile,
+} from '@life-abroad/shared';
 import { CachedDialogueNode, DialogueCacheService } from '../../infrastructure/content/dialogue-cache.service';
 
 export interface DialogueContext {
@@ -26,14 +29,35 @@ export interface DialogueReply {
   misunderstood: boolean;
 }
 
+interface NormalizedInput {
+  readonly raw: string;
+  readonly expanded: string;
+  readonly stripped: string;
+  readonly clauses: readonly string[];
+}
+
 function words(input: string): string {
   return normalizeDialogue(input).toLowerCase().replace(/[^a-z0-9']/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-function matches(input: string, keyword: string): boolean {
-  const phrase = words(keyword);
+function normalizeInput(input: string): NormalizedInput {
+  const raw = words(input);
+  const expanded = normalizeWithLexicon(input, DEFAULT_INTENT_LEXICON, { stripFillers: false });
+  const clauses = clausesOf(input, DEFAULT_INTENT_LEXICON).map(tokens => tokens.join(' '));
+  return { raw, expanded, stripped: clauses.join(' '), clauses };
+}
+
+function hasPhrase(candidate: string, phrase: string): boolean {
   // Literal phrase boundaries prevent "hi" in "this" and "ticket" in "ticketseller".
-  return phrase.length > 0 && ` ${input} `.includes(` ${phrase} `);
+  return phrase.length > 0 && ` ${candidate} `.includes(` ${phrase} `);
+}
+
+function matches(input: NormalizedInput, keyword: string): boolean {
+  const rawPhrase = words(keyword);
+  if (hasPhrase(input.raw, rawPhrase) || hasPhrase(input.stripped, rawPhrase)) return true;
+  if (input.clauses.some(clause => hasPhrase(clause, rawPhrase))) return true;
+  const expandedPhrase = normalizeWithLexicon(keyword, DEFAULT_INTENT_LEXICON, { stripFillers: false });
+  return hasPhrase(input.expanded, expandedPhrase) || hasPhrase(input.stripped, expandedPhrase);
 }
 
 function asksForDirections(input: string): boolean {
@@ -41,6 +65,15 @@ function asksForDirections(input: string): boolean {
   // shape specific enough to avoid treating unrelated questions as directions.
   return /^how (?:do |can |could |would )?(?:i|we) (?:get|go|travel|reach) (?:to )?(?:the )?[a-z0-9]+(?: [a-z0-9]+){0,5}$/.test(input);
 }
+
+function asksForDirectionsInput(input: NormalizedInput): boolean {
+  return asksForDirections(input.raw)
+    || asksForDirections(input.expanded)
+    || asksForDirections(input.stripped)
+    || input.clauses.some(asksForDirections);
+}
+
+const REFUSAL_PATTERN = /\b(?:(?:don't|do not|not|never)\s+(?:want|need|like|request|ask|asking)|(?:no|not)\s+(?:a\s+|the\s+)?(?:bus\s+)?tickets?)\b/;
 
 function isIncompleteQuestion(input: string): boolean {
   if (/^(?:how|where) are you$/.test(input)) return false;
@@ -76,13 +109,14 @@ export class DialogueService {
     const find = (id: string | undefined): CachedDialogueNode | undefined =>
       applicable.find(entry => entry.node.id === id);
     const current = find(context.currentNodeId);
-    const text = words(input);
+    const normalized = normalizeInput(input);
+    const text = normalized.raw;
     if (isIncompleteQuestion(text)) {
       const clarification = find('global_incomplete_question');
       if (clarification) return { ...this.render(clarification, context, null), misunderstood: false };
     }
     // Do not turn an explicit refusal into a positive request.
-    const refused = /\b(?:(?:don't|do not|not|never)\s+(?:want|need|like|request|ask|asking)|(?:no|not)\s+(?:a\s+|the\s+)?(?:bus\s+)?tickets?)\b/.test(text);
+    const refused = REFUSAL_PATTERN.test(normalized.raw) || REFUSAL_PATTERN.test(normalized.expanded);
     if (context.npcId === 'npc_airport_agent' && !refused) {
       const countries = context.countries ?? (await this.cache.getCountries().catch(() => []));
       const matched = matchCountry(input, countries);
@@ -104,8 +138,8 @@ export class DialogueService {
         Number(b === current) - Number(a === current) || a.node.id.localeCompare(b.node.id));
       for (const entry of ordered) for (const intent of entry.node.intents ?? []) {
         if (context.npcId === 'npc_airport_agent' && intent.name === 'state_destination_country') continue;
-        const directionRequest = context.npcId === 'npc_receptionist' && intent.name === 'ask_town_directions' && asksForDirections(text);
-        if (!directionRequest && !intent.keywords.some(keyword => matches(text, keyword))) continue;
+        const directionRequest = context.npcId === 'npc_receptionist' && intent.name === 'ask_town_directions' && asksForDirectionsInput(normalized);
+        if (!directionRequest && !intent.keywords.some(keyword => matches(normalized, keyword))) continue;
         const target = find(intent.next);
         // A stale/broken link must never acknowledge a successful intent.
         if (target) return this.render(target, context, intent.name, find('global_missing_fact'));

@@ -195,8 +195,15 @@ function stripFillers(tokens: readonly string[], lexicon: CompiledIntentLexicon)
   return result;
 }
 
-// Punctuation and separator words split the input into clauses of normalized tokens.
-function clausesOf(input: string, lexicon: CompiledIntentLexicon): string[][] {
+export interface NormalizeOptions {
+  readonly stripFillers?: boolean;
+}
+
+/** Splits input on punctuation and clause separators, expanding contractions and stripping fillers. */
+export function clausesOf(
+  input: string,
+  lexicon: CompiledIntentLexicon = DEFAULT_INTENT_LEXICON,
+): string[][] {
   const clauses: string[][] = [];
   for (const segment of input.toLowerCase().replace(/[’‘]/g, "'").split(/[,;.!?:\n]+/)) {
     let current: string[] = [];
@@ -211,6 +218,21 @@ function clausesOf(input: string, lexicon: CompiledIntentLexicon): string[][] {
     clauses.push(current);
   }
   return clauses.map((tokens) => stripFillers(tokens, lexicon)).filter((tokens) => tokens.length > 0);
+}
+
+/** Normalizes input using the lexicon: expands contractions, splits clauses, and optionally strips fillers. */
+export function normalizeWithLexicon(
+  input: string,
+  lexicon: CompiledIntentLexicon = DEFAULT_INTENT_LEXICON,
+  options: NormalizeOptions = {},
+): string {
+  if (options.stripFillers ?? true) {
+    return clausesOf(input, lexicon).map((clause) => clause.join(' ')).join(' ');
+  }
+  return words(input)
+    .flatMap((word) => expandWord(word, lexicon))
+    .filter((token) => token.length > 0 && !lexicon.separators.has(token))
+    .join(' ');
 }
 
 // Removes negation words (and the auxiliary right before one); reports whether any existed.

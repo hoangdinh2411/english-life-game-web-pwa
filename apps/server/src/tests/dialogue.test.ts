@@ -400,3 +400,74 @@ test('T42.i2a airport destination country entity matching and newcomer vs locked
   assert.equal(lockedDiffReply.misunderstood, true);
 });
 
+test('T42.i2b DialogueService matches keywords with fillers, contractions, and clauses without breaking filler phrases', async () => {
+  const { engine, nodes } = await fixture();
+
+  // Real content: contractions, missing apostrophes, clauses, and polite fillers
+  const ticketRoleReply = await engine.reply({ ...receptionist, npcId: 'another_receptionist' }, "I'd like a ticket");
+  assert.equal(ticketRoleReply.intent, 'request_bus_ticket');
+  assert.equal(ticketRoleReply.node.id, 'station_receptionist_ticket');
+
+  const clauseReply = await engine.reply(receptionist, 'Hello! Bus ticket please');
+  assert.equal(clauseReply.intent, 'request_bus_ticket');
+  assert.equal(clauseReply.node.id, 'receptionist_ticket_request');
+
+  for (const input of ['Excuse me, how do I get to the tax office?', 'Hello! How do I get to the tax office?']) {
+    const dirReply = await engine.reply(receptionist, input);
+    assert.equal(dirReply.intent, 'ask_town_directions', input);
+    assert.equal(dirReply.node.id, 'receptionist_directions', input);
+  }
+
+  const weatherReply = await engine.reply(receptionist, "What's the weather?");
+  assert.equal(weatherReply.node.id, 'global_weather');
+  assert.equal(weatherReply.misunderstood, false);
+
+  const taxReply = await engine.reply({ npcId: 'npc_tax_clerk_marcus', roleId: 'tax_office_staff', personality: 'cheerful' }, 'I dont have an id card');
+  assert.equal(taxReply.intent, 'register_id_card');
+  assert.equal(taxReply.node.id, 'tax_office_register');
+
+  const miaReply = await engine.reply({ npcId: 'npc_mia', roleId: 'barista', personality: 'cheerful', currentNodeId: 'mia_jazz' }, 'I do not');
+  assert.equal(miaReply.intent, 'dislike_music');
+  assert.equal(miaReply.node.id, 'mia_jazz_no');
+
+  const refusedContraction = await engine.reply(receptionist, 'I dont want a bus ticket');
+  assert.equal(refusedContraction.intent, null);
+  assert.equal(refusedContraction.misunderstood, true);
+  assert.equal(refusedContraction.node.id, 'receptionist_repeat');
+
+  // Stripping fillers must not turn "Are you alright?" / "Are you well?" into incomplete questions
+  for (const input of ['Are you alright?', 'Are you well?']) {
+    const okReply = await engine.reply(receptionist, input);
+    assert.notEqual(okReply.node.id, 'global_incomplete_question', input);
+  }
+
+  // Exact filler-containing keywords ("excuse me", "check in my luggage", "a ticket") must still match via raw text
+  const custom = await fixture();
+  const airportStart = custom.nodes.find(entry => entry.node.id === 'airport_agent_start');
+  assert.ok(airportStart?.node.intents);
+  airportStart.node.intents = [
+    { name: 'check_in_luggage', keywords: ['check in my luggage'], next: 'airport_agent_destination' },
+  ];
+  const start = custom.nodes.find(entry => entry.node.id === 'receptionist_start');
+  assert.ok(start?.node.intents);
+  start.node.intents = [
+    { name: 'polite_attention', keywords: ['excuse me'], next: 'receptionist_welcome' },
+    { name: 'request_single_ticket', keywords: ['a ticket'], next: 'receptionist_ticket_request' },
+  ];
+
+  const luggageReply = await custom.engine.reply(
+    { npcId: 'npc_airport_agent', roleId: 'airport_check_in_agent', personality: 'cheerful', countryId: null, countries: [] },
+    'Please check in my luggage',
+  );
+  assert.equal(luggageReply.intent, 'check_in_luggage');
+  assert.equal(luggageReply.node.id, 'airport_agent_destination');
+
+  const excuseMeReply = await custom.engine.reply(receptionist, 'Excuse me, could you help?');
+  assert.equal(excuseMeReply.intent, 'polite_attention');
+  assert.equal(excuseMeReply.node.id, 'receptionist_welcome');
+
+  const aTicketReply = await custom.engine.reply(receptionist, "I'd like a ticket");
+  assert.equal(aTicketReply.intent, 'request_single_ticket');
+  assert.equal(aTicketReply.node.id, 'receptionist_ticket_request');
+});
+
