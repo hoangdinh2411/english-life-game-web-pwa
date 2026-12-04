@@ -401,7 +401,7 @@ test('T42.i2a airport destination country entity matching and newcomer vs locked
 });
 
 test('T42.i2b DialogueService matches keywords with fillers, contractions, and clauses without breaking filler phrases', async () => {
-  const { engine, nodes } = await fixture();
+  const { engine } = await fixture();
 
   // Real content: contractions, missing apostrophes, clauses, and polite fillers
   const ticketRoleReply = await engine.reply({ ...receptionist, npcId: 'another_receptionist' }, "I'd like a ticket");
