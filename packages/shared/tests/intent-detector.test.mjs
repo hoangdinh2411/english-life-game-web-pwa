@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import {
-  compileIntentLexicon, defineContextProfile, detectContextIntent, intentResultSchema, matchCountry,
+  clausesOf, compileIntentLexicon, DEFAULT_INTENT_LEXICON, defineContextProfile, detectContextIntent,
+  intentResultSchema, matchCountry, normalizeWithLexicon,
 } from '../dist/index.js';
 
 const lexiconSource = JSON.parse(readFileSync(new URL('../src/dialogue/content/intent-lexicon.json', import.meta.url), 'utf8'));
@@ -145,5 +146,33 @@ test('matchCountry detects non-negated country entities and skips negated clause
   // Mixed negated and non-negated clauses resolve to the non-negated one
   assert.equal(matchCountry('Not Germany, I will fly to Sweden', countries)?.id, 'country_sweden');
   assert.equal(matchCountry("I won't go to Germany but Sweden", countries)?.id, 'country_sweden');
+});
+
+test('clausesOf and normalizeWithLexicon expand contractions, strip fillers, and split clauses', () => {
+  assert.deepEqual(clausesOf("Hello! I'd like a bus ticket, please."), [
+    ['hello'],
+    ['i', 'had', 'like', 'bus', 'ticket'],
+  ]);
+  assert.deepEqual(clausesOf('Hello and goodbye'), [['hello'], ['goodbye']]);
+  assert.deepEqual(clausesOf('Excuse me, please...'), []);
+
+  assert.equal(normalizeWithLexicon("Hello! I'd like a bus ticket, please."), 'hello i had like bus ticket');
+  assert.equal(normalizeWithLexicon("I dont have an ID card yet."), 'i do not have id card');
+  assert.equal(normalizeWithLexicon("Excuse me, check in my luggage, now!"), 'check in luggage');
+  assert.equal(normalizeWithLexicon('   ...  '), '');
+
+  // Keeping fillers preserves articles/fillers while still expanding contractions
+  assert.equal(
+    normalizeWithLexicon("What's the weather?", DEFAULT_INTENT_LEXICON, { stripFillers: false }),
+    'what is the weather',
+  );
+  assert.equal(
+    normalizeWithLexicon('I dont have an ID card', DEFAULT_INTENT_LEXICON, { stripFillers: false }),
+    'i do not have an id card',
+  );
+  assert.equal(
+    normalizeWithLexicon('Many thanks!', DEFAULT_INTENT_LEXICON, { stripFillers: false }),
+    'many thanks',
+  );
 });
 
