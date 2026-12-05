@@ -85,6 +85,8 @@ database: https://wedjinchhlybabstcchp.supabase.co
 
 ## NOW
 
+> **Active focus (Survival Abroad MVP):** Target audience is people preparing for or living abroad (`adult` survival flow). `T43.b1–T43.g` (Kid Mode / arcade job engines) and `MAP-01` are paused in `LATER` until after live playtest (`P1`–`P3`). Run tasks sequentially in order: `T42` → `T36` → `T45.0` → `P3/P1/P2` → `T45.a1–b2` → `T46`.
+
 - [ ] **T42 — Airport Prologue & English Check-in Flow.** Replace the static
       country dropdown and immediate $500 balance with an interactive airport
       prologue. The player sets name and avatar on a Passport card, spawns at the
@@ -137,120 +139,6 @@ database: https://wedjinchhlybabstcchp.supabase.co
         - [ ] **T42.i2c — AI Intent Fallback & Subtle Error Recast for Quest/Navigation Nodes.** `[Model: Gemini Hydrogen]` In `conversation-scripted-reply.service.ts` + `ai.service.ts` (`classifyIntent`), when rules do not match AND the current node has `intents`, ask AI to choose one of that node's `intents[].name` (+ `unknown`) as validated JSON; follow its `next`. Exclude chit-chat nodes (avoid a second AI call before free chat), `TAX_OFFICE_NPC_IDS` (sensitive ID-card flow), `SHOP_NPC_IDS` (own seller profiles), and explicit refusals (`refused`). Honor `ai.enabled`, `aiUsage.limited` / `recordAiUsage`, timeout; log rule-miss/AI-hit phrases (no PII) for later rule tuning. **Subtle error correction (recast):** preserve and verify gentle English recasting alongside the matched quest/navigation reply — when AI is enabled and the learner's message has a clear grammar error, weave the natural English phrasing subtly into the NPC reply (without announcing a correction, while keeping the authored progression info intact), falling back to the exact authored line when AI is off/limited or the sentence is already natural; also verify `<GrammarFeedbackTag />` remains active on airport turns. Tests: valid choice, invalid/low-confidence/timeout → `unclear`, refusal guard, excluded NPCs, AI disabled, and subtle recast verification.
   - [ ] **T42.j — Integration Testing & Full Verification.** `[Model: Gemini Hydrogen]`
         Update `apps/server/src/tests/players.integration.test.ts` and `first-run.integration.test.ts` to cover `POST /players/passport`, `POST /players/destination-country`, airport check-in, and baggage claim; run `pnpm typecheck`, `pnpm test`, `pnpm content:validate`, and `pnpm test:integration`.
-
-- [ ] **T43 — Dual-Mode Architecture (Kid & Adult) & Pluggable Job Minigame Framework.**
-      Build an adaptive learning architecture where English is the primary tool to progress,
-      work, and interact. Both modes share the underlying engine while dynamically adapting
-      visuals, navigation, HUD, dialogue inputs, and minigames based on `userMode: 'kid' | 'adult'`.
-      All voice and pronunciation features use the project's studio TTS architecture (Kokoro-82M
-      offline MP3s + Azure Neural TTS via `createProcessedAudio` with `@soundtouchjs/audio-worklet` DSP),
-      strictly eliminating robotic browser Web Speech synthesis.
-  - [x] **T43.a — Core Contracts, userMode Persistence & Dual Input Shell.** Add
-        `userMode` to `playerPreferencesSchema` and database migration; implement CSS
-        theme tokens, settings mode toggle, touch `VirtualJoystick`, `KidDialogueInput`,
-        `AdultDialogueInput`, `GrammarFeedbackTag`, and baseline `JobShellModal` + `AssemblyEngine`.
-  - [ ] **T43.b1 — Wordbook Data Catalog & Kokoro Offline Audio Helper.** `[Model: Gemini Flash]`
-        Create `apps/game/src/features/learning/wordbook-data.ts` (Kid phonics/emoji items + Adult `A1/A2/B1` CEFR entries with definitions and example sentences) and a small playback helper wrapping `createProcessedAudio` (`apps/game/src/speech/processed-audio.ts`) backed by pre-generated Kokoro-82M MP3s (`kokoro-js` in `package.json`) — zero `window.speechSynthesis`.
-  - [ ] **T43.b2 — Wordbook HUD Trigger & Modal View.** `[Model: Gemini Flash]`
-        Add the `📖` Wordbook HUD button in `StationScreen.tsx` (following the `<1024px` Mobile HUD rule) and `apps/game/src/features/learning/WordbookModal.tsx`: Kid Mode renders illustrated flashcards with phonics + audio replay; Adult Mode renders searchable `A1/A2/B1` CEFR vocabulary lists with audio replay, using semantic `--color-*` tokens only.
-  - [ ] **T43.c — Contextual Dynamic Word Cards Tray for Dialogue.** `[Model: Gemini Flash]`
-        Create pure mapper `apps/game/src/features/dialogue/word-cards.ts` resolving `WordCard[]` from active `npcId`, `nodeId`, and venue/quest vocabulary; wire into `KidDialogueInput.tsx` (`cards` + `onSpeakWord` using the `T43.b1` `createProcessedAudio` helper) replacing `DEFAULT_KID_WORD_CARDS` fallback when contextual cards exist.
-  - [ ] **T43.d1 — Server Job Completion Endpoint & Trigger Metadata.** `[Model: Gemini Hydrogen]`
-        Add optional `jobTrigger` (`{ jobId, ticket }`) to `turnMetadataSchema` in `packages/shared/src/conversations.ts` and emit it when seller/NPC order dialogue confirms; add transactional, idempotent `POST /jobs/complete` accepting `JobShiftReport` (`job-engine.ts`) in NestJS (`economy` / `jobs` module) using `wallet_ledger` (`idempotency_key = job:<idempotencyKey>`) and server-side reward lookup by `jobId` (never trusting client reward numbers).
-  - [ ] **T43.d2 — Client Dialogue ↔ JobShellModal Bridge.** `[Model: Gemini Hydrogen]`
-        Update `apps/game/src/features/shops/ShopConversation.tsx` (replacing the manual `sampleJobTicket` trigger) and `api/client.ts`: auto-open `JobShellModal` when `turn.jobTrigger` arrives, submit `JobShiftReport` to `POST /jobs/complete`, refresh player XP/coins (`refreshPlayer(true)`), and post the post-shift completion reply back into the conversation.
-  - [ ] **T43.e1 — Job Gameplay Archetype: Sorting & Classification Engine.** `[Model: Gemini Flash]`
-        Implement `apps/game/src/features/jobs/engines/SortingEngine.tsx` matching `JobTicket.sortingBins` and `AssemblyEngine.tsx` report contract (`JobShiftReport`, `calculateJobStars`). Use touch-friendly tap-to-assign (plus optional pointer/drag) so mobile `320px/375px` works without new drag libraries; wire `sorting` case in `JobShellModal.tsx`.
-  - [ ] **T43.e2 — Job Gameplay Archetype: Matching & Inspection Engine.** `[Model: Gemini Flash]`
-        Implement `apps/game/src/features/jobs/engines/MatchingEngine.tsx` matching `JobTicket.matchingCriteria` for document/stamp inspection (airport passport control, tax office approval) returning `JobShiftReport`; wire `matching` case in `JobShellModal.tsx`.
-  - [ ] **T43.e3 — Job Gameplay Archetype: Precision Gauge & Timing Engine.** `[Model: Gemini Flash]`
-        Extend `JobTicket` in `packages/shared/src/job-engine.ts` with optional `timingConfig` (`targetMin`, `targetMax`, `speedMs`) and implement `apps/game/src/features/jobs/engines/TimingEngine.tsx` for slider/meter precision sweet spots returning `JobShiftReport`; wire `timing` case in `JobShellModal.tsx`.
-  - [ ] **T43.e4 — Multi-Industry Job Registry & Sample Shift Scenarios.** `[Model: Gemini Flash]`
-        Expand `apps/game/src/features/jobs/registry/job-registry.ts` and `sample-configs/` with sample jobs across all 4 archetypes (Barista, Mail Sorter, Passport Inspector) including customer `JobTicket` configs and unit tests for `calculateJobStars` / config validity.
-  - [ ] **T43.f — Overworld Proximity Interaction Bubbles & Themed Mode Signage.** `[Model: Gemini Hydrogen]`
-        Extract bubble/signage helper `apps/game/src/features/npcs/npc-bubbles.ts` (avoid bloating `create-station-game.ts`), add `setUserMode(mode: UserMode)` on `StationGame` (`types/gameplay/world.ts`), and render floating proximity bubbles above nearby NPCs + mode-themed venue signage overlays (Kid icons vs Adult English signs) using `UI_COLORS`.
-  - [ ] **T43.g — Full Integration & Verification.** `[Model: Gemini Hydrogen]`
-        Add focused unit/component tests across Kid & Adult modes and new job engines; run `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm content:validate`, `pnpm build`, and `pnpm check:pwa`.
-
-- [ ] **ONB-01 — One-page country setup, shared country clocks and quick rest.**
-      Replace the multi-screen country/avatar/name flow with one short first-run
-      screen. A player chooses one of the 247 authored countries and a valid
-      character name; the server atomically assigns the country's shared
-      immutable clock world and the existing generic starter location. Sleep
-      becomes a five-second rest that restores energy without moving world time.
-      Implement only one numbered slice per request, keep each slice green, and
-      do not start the next slice automatically.
-  - [ ] **ONB-01.7 — Legacy clock cleanup and release verification.** `[Model: Gemini Flash]` *(Migration `033_remove_per_player_clock.sql` and `apps/server/src/tests/legacy-clock-cleanup.integration.test.ts` already exist; verify remaining references, update docs, and run checks.)*
-        Verify repository search finds `clock_time`/`clock_anchor`/rebase/time-skip names only in historical migrations/tests (note: `clock_rate` on `worlds` is the active 6× world clock), update `docs/GAME.md` and `docs/TECH.md` with the final durable behavior, and run `content:validate`, `lint`, `typecheck`, `test`, `build`, `test:integration`, and `check:pwa`.
-
-- [ ] **NPC speech audio prototype (Azure TTS + client DSP).** Complete the
-      following slices in order. Keep the test scope to a few shared lines,
-      NPC-specific lines, and AI fallback replies for one NPC. Do not mark the
-      parent complete until every slice passes.
-  - [ ] **S1 — NPC gender content and approval.** `[Model: Gemini Flash]` *(Migrations `023_npc_gender.sql`, `024_npc_gender_values.sql` and `gender` fields in `content/seed/npcs.json` & `street-npcs.json` already exist.)*
-        Verify schema validation requires `gender` (`male` or `female`) on every NPC (confirm removing one `gender` makes `pnpm content:validate` fail), and list the existing NPC `gender` table for owner approval.
-  - [ ] **S8 — End-to-end mobile verification.** With the existing test account,
-        verify audio quality, response time and CPU behavior on supported mobile
-        browsers, plus fixed/AI reuse, emotion/style, signed-URL expiry and
-        stale AI cleanup. Record only concise results here by marking verified
-        slices; then collapse the completed parent into DONE.
-    - [x] Focused automated checks: fixed/AI reuse, emotion/style mapping,
-          signed-URL retry behavior and stale AI cleanup (2026-10-20).
-    - [x] Authenticated Chromium check: replay works without console errors and
-          dialogue has no horizontal overflow at 320/375 px (2026-10-20).
-    - [ ] `[Manual]` Physical Android Chrome: audio quality, response time and CPU
-          behavior.
-    - [ ] `[Manual]` Physical iOS Safari: audio quality, response time and CPU behavior.
-    - [ ] `[Manual]` Live signed-URL expiry and fixed/AI cache reuse against local storage.
-
-- [ ] **Shop polish follow-up (browser checks only).** `[Manual]` Code, 173 unit tests,
-      typecheck, lint, build, content and PWA checks already pass. Remaining:
-      refresh the old cached PWA, then check both shop maps, conversations, NPC
-      movement and 320/375/1024px layouts with the existing test account. Done
-      when: all these browser checks pass.
-
-## APPROVED DESIGN (2026-10-10) — shops and money
-
-- New characters start with **$500**. The database field stays `coins`; the UI
-  shows `$`.
-- The **station café** and the **clothes shop** each have two NPCs: a **seller**
-  (lists items, takes the order, charges money) and an **assistant** (the café
-  waiter, the shop assistant: friendly small talk, and for any order says
-  "please ask the seller").
-- Asking how to leave the station: either NPC points to the **receptionist**.
-- **Scripts first.** Orders, prices and payments are deterministic dialogue +
-  server state. AI never decides a price or a charge. AI free chat comes later,
-  for chat only.
-- **AI:** use a free Gemini key for development only (fake data, never real
-  learners). The production AI provider is decided later, so everything goes
-  through one provider interface.
-- **AI routing (2026-10-15):** every NPC may use AI, but the server checks the
-  scripts first. When no script understands the message, AI continues the
-  conversation for every NPC. Pending orders and quest steps remain scripted; AI
-  never changes money, items or quest state.
-- Item lists and prices live in content (`content/seed/shops.json`), never in
-  code. The agent must not invent prices: the owner supplies or approves them.
-- Energy is 0–100; each player message to an NPC costs 1 point, with retries
-  charged once. Drinks restore 20, food/snacks 50, drink + food 80 total
-  (10-point bonus), capped at 100. Consumables apply immediately without
-  inventory; payment and effects must be atomic.
-- **Approved ONB-01 replacement:** countries have shared immutable clock worlds
-  running at 6× server elapsed time. Sleep becomes a five-second rest available
-  below 30 energy; it adds 50 energy and never moves world time. Until ONB-01 is
-  complete, the current per-player eight-hour sleep remains legacy behavior, not
-  the target contract. Opening hours remain cafés 08:00–21:00, organizations
-  08:00–16:00, stores 10:00–20:00, supermarkets 07:00–22:00 and workplaces
-  07:00–17:00 in country-local game time.
-- Appearance uses separate hair, shirt and trouser colors, saved with the
-  character. The first shop catalog has blue/green/red/yellow shirts at $30
-  each.
-- **Mobile HUD (2026-10-14, T28/T29):** below 1024 px there is one menu button
-  (top-right). Sound and voice controls live in Settings inside the menu;
-  server-owned safe recasts are always enabled and have no toggle. The profile
-  card is compact. The minimap (show/hide) sits in the top-right column under
-  the menu button.
-
-## NEXT
 
 - [ ] **T36 — ID card quest (guided, step by step).** The only guided quest: the
       Goals list shows every step: (1) go to the tax office, (2) ask a staff
@@ -419,7 +307,170 @@ database: https://wedjinchhlybabstcchp.supabase.co
         `[Manual]` Browser check with the existing account at 320, 375 and 1024 px after `P3`:
         map, both staff, full flow with upload and camera, confirmation, card icon/panel, Goals, no overlap/horizontal scroll.
 
-- [ ] **MAP-01 — Unified data-driven map collision, movement & A\* pathfinding.**
+- [ ] **T45 — Adult Survival Positioning & Survival Phrasebook (`English Review`).**
+      Streamline the onboarding/settings presentation for people preparing for or living abroad (`adult` flow) and implement `EnglishReviewPanel` as a location-grouped Survival Phrasebook where players manually save useful NPC lines and natural grammar recasts with audio replay.
+  - [ ] **T45.0 — Streamline Onboarding & Settings to Adult Survival Mode.** `[Model: Gemini Flash]`
+        Hide the Kid/Adult mode selector in `apps/game/src/app/new-game/index.tsx` and `apps/game/src/features/hud/Settings.tsx` so new and existing flows default cleanly to `'adult'` without altering `packages/shared/src/player-preferences.ts` or DB columns. Update `apps/game/tests/settings-panel.test.mjs` and verify `pnpm typecheck && pnpm --filter game test`.
+  - [ ] **T45.a1 — Shared Phrasebook Contract & Migration (`player_phrasebook`).** `[Model: Gemini Flash]`
+        Create `packages/shared/src/phrasebook.ts` (`phrasebookSourceSchema = z.enum(['npc', 'recast'])`, `phrasebookEntrySchema` using `playerPlaceIdSchema`, `createPhrasebookEntrySchema`, max 240 chars) and export from `packages/shared/src/index.ts`; add forward migration `supabase/migrations/<ts>_player_phrasebook.sql` (`user_id`, `npc_id`, `place_id`, `phrase_text`, `note`, `source_type`, `created_at`, unique `(user_id, place_id, phrase_text)`, owner-only RLS). Verify `pnpm typecheck && pnpm --filter @life-abroad/shared test`.
+  - [ ] **T45.a2 — Server Phrasebook Endpoints (`GET / POST / DELETE /me/phrasebook`).** `[Model: Gemini Hydrogen]`
+        Implement `PhrasebookRepository`, `PhrasebookService`, `PhrasebookController`, and `LearningModule` in `apps/server/src/modules/learning/` and register in `apps/server/src/app.module.ts`. Enforce AuthGuard, 200-entry cap per player, idempotent insert (`ON CONFLICT DO NOTHING`), and privacy guard rejecting Tax Office ID-card confirmation details / `YYYYMMDD-XXXX` patterns. Add unit tests in `apps/server/src/tests/phrasebook.test.ts`.
+  - [ ] **T45.b1 — Client Phrasebook API & Save-Phrase Action in Dialogue.** `[Model: Gemini Hydrogen]`
+        Add `listPhrasebook`, `savePhrase`, `deletePhrase` to `apps/game/src/api/client.ts`; add optional save-phrase callback props to `DialogueMessageProps` (`apps/game/src/types/ui/gameplay.ts`) and `apps/game/src/gameplay/DialogueMessage.tsx`; wire manual bookmark saving on NPC replies and `<GrammarFeedbackTag />` recasts in `apps/game/src/features/dialogue/SavedConversation.tsx` (authenticated only; never shown on `/practice`; `>= 44px` controls, `--color-*` tokens).
+  - [ ] **T45.b2 — `EnglishReviewPanel` Survival Phrasebook View & Audio Replay.** `[Model: Gemini Flash]`
+        Replace the placeholder in `apps/game/src/features/game-menu/EnglishReviewPanel.tsx` with a Survival Phrasebook grouped/filtered by `placeId` (Airport, Train Station, Café, Tax Office, Town Street), supporting audio replay (disabled cleanly when Sound is off) and phrase deletion, wired from `apps/game/src/gameplay/StationScreen.tsx`. Update `apps/game/tests/game-menu.test.mjs` and check 320/375/1024px layouts.
+
+- [ ] **T46 — Listening-First Challenge (Hidden Transcript & Audio Replay).**
+      Leverage the existing `speechRate` / `createProcessedAudio` pipeline to let abroad-bound learners hide NPC subtitles on the latest line by default until revealed, simulating real-world listening pressure with safe fail-open fallback.
+  - [ ] **T46.a — Shared & Server `listeningFirst` Preference.** `[Model: Gemini Hydrogen]`
+        Add `listeningFirst: z.boolean().default(false)` to `packages/shared/src/player-preferences.ts` (`playerPreferencesSchema`, `DEFAULT_PLAYER_PREFERENCES`, initialize/update schemas), add forward migration `supabase/migrations/<ts>_player_listening_first.sql`, update `apps/server/src/modules/players/players.repository.ts`, and verify in `apps/server/src/tests/player-preferences.test.ts`.
+  - [ ] **T46.b — Client Preferences Sync & Settings Toggle.** `[Model: Gemini Flash]`
+        Sync `listeningFirst` in `apps/game/src/features/hud/preferences.ts` and `apps/game/src/features/hud/synced-preferences.ts`; expose a `SwitchRow` `"Listen first (hide text)"` in `apps/game/src/features/hud/Settings.tsx` (with clear note when Sound is off); update `apps/game/tests/synced-preferences.test.mjs`.
+  - [ ] **T46.c — Blur/Reveal Transcript UI in Dialogue (Fail-Open Safe).** `[Model: Gemini Flash]`
+        Add optional `hiddenTranscript` / `onRevealTranscript` props to `apps/game/src/types/ui/gameplay.ts` and `apps/game/src/gameplay/DialogueMessage.tsx`, and wire `listeningFirst` in `apps/game/src/features/dialogue/SavedConversation.tsx` so only the newest NPC message stays hidden behind a `"Show transcript"` (`min-h-11`) control when `listeningFirst && sound` are active and audio plays; automatically fall back to visible text when `sound` is off or audio fails. Add focused tests.
+
+## APPROVED DESIGN (2026-10-10) — shops and money
+
+- New characters start with **$500**. The database field stays `coins`; the UI
+  shows `$`.
+- The **station café** and the **clothes shop** each have two NPCs: a **seller**
+  (lists items, takes the order, charges money) and an **assistant** (the café
+  waiter, the shop assistant: friendly small talk, and for any order says
+  "please ask the seller").
+- Asking how to leave the station: either NPC points to the **receptionist**.
+- **Scripts first.** Orders, prices and payments are deterministic dialogue +
+  server state. AI never decides a price or a charge. AI free chat comes later,
+  for chat only.
+- **AI:** use a free Gemini key for development only (fake data, never real
+  learners). The production AI provider is decided later, so everything goes
+  through one provider interface.
+- **AI routing (2026-10-15):** every NPC may use AI, but the server checks the
+  scripts first. When no script understands the message, AI continues the
+  conversation for every NPC. Pending orders and quest steps remain scripted; AI
+  never changes money, items or quest state.
+- Item lists and prices live in content (`content/seed/shops.json`), never in
+  code. The agent must not invent prices: the owner supplies or approves them.
+- Energy is 0–100; each player message to an NPC costs 1 point, with retries
+  charged once. Drinks restore 20, food/snacks 50, drink + food 80 total
+  (10-point bonus), capped at 100. Consumables apply immediately without
+  inventory; payment and effects must be atomic.
+- **Approved ONB-01 replacement:** countries have shared immutable clock worlds
+  running at 6× server elapsed time. Sleep becomes a five-second rest available
+  below 30 energy; it adds 50 energy and never moves world time. Until ONB-01 is
+  complete, the current per-player eight-hour sleep remains legacy behavior, not
+  the target contract. Opening hours remain cafés 08:00–21:00, organizations
+  08:00–16:00, stores 10:00–20:00, supermarkets 07:00–22:00 and workplaces
+  07:00–17:00 in country-local game time.
+- Appearance uses separate hair, shirt and trouser colors, saved with the
+  character. The first shop catalog has blue/green/red/yellow shirts at $30
+  each.
+- **Mobile HUD (2026-10-14, T28/T29):** below 1024 px there is one menu button
+  (top-right). Sound and voice controls live in Settings inside the menu;
+  server-owned safe recasts are always enabled and have no toggle. The profile
+  card is compact. The minimap (show/hide) sits in the top-right column under
+  the menu button.
+
+## NEXT
+
+- [ ] **T47 — Independent Living Loop: Housing & Bank (`loc_housing` & `loc_bank`).** *(Start ONLY after Phase 1 playtest & resolving the 3 Owner Gates in `Open product decisions`: art assets, Town Street portal coordinates, and `hasIdCard`/`hasAddress` update policy.)*
+      Unlock `loc_housing` (`Mr. Brown`: `q_find_flat`, `q_report_problem`) and `loc_bank` (`Sam`: `q_open_bank_account`), which are already seeded in `content/seed/`, connecting Tax Office ID registration (`hasIdCard` / `hasAddress`) to real abroad-survival milestones.
+  - [ ] **T47.a — Shared Location Schemas & Migration (`loc_housing`, `loc_bank`).** `[Model: Gemini Hydrogen]`
+        Extend `playerPlaceIdSchema` in `packages/shared/src/player-location.ts` with `'loc_housing'` and `'loc_bank'` under `loc_town_street`, ensure DB `locations` migration/seed parity, and update location validation tests.
+  - [ ] **T47.b — Art Assets & 3-Gate Approval (`loc_housing`, `loc_bank`, `npc_brown`, `npc_sam`).** `[Manual]` + `[Model: Gemini Hydrogen]`
+        Follow `docs/art-direction/STYLE.md` 3-gate contract for interior backgrounds, `npc_brown` and `npc_sam` `384×684` walking sheets + 3-mood portraits, and register both maps in `scripts/generate-map-assets.mjs` & `scripts/sync-map-assets.mjs`.
+  - [ ] **T47.c — Dialogue JSON Content (`npc_brown.json`, `npc_sam.json`).** `[Model: Gemini Flash]`
+        Author `content/dialogue/npc_brown.json` (`q_find_flat`, `q_report_problem`) and `content/dialogue/npc_sam.json` (`q_open_bank_account`) matching `content/seed/quests.json` intents; verify `pnpm content:validate` and re-seed DB.
+  - [ ] **T47.d — Server Housing & Bank Quest Flow (`hasIdCard` / `hasAddress` gates).** `[Model: Gemini Hydrogen]`
+        Wire `q_find_flat`, `q_open_bank_account`, and `q_report_problem` in `conversation-scripted-reply.service.ts` / `quests.service.ts`, enforcing `IdCardService.hasIdCard` / `hasAddress` gates per approved owner policy and atomic rent deductions via `wallet_ledger`.
+  - [ ] **T47.e — Client Scene Wiring (`loc_housing`, `loc_bank`).** `[Model: Gemini Hydrogen]`
+        Register `housing` & `bank` in `apps/game/src/types/gameplay/world.ts`, `apps/game/src/features/location/player-location.ts`, `apps/game/src/features/shops/venue-npc-config.ts`, and Town Street portals in `apps/game/src/gameplay/create-station-game.ts` using owner-approved coordinates.
+  - [ ] **T47.f — Integration Tests & Responsive QA (`T47`).** `[Model: Gemini Hydrogen]` + `[Manual]`
+        Cover the end-to-end flow (`Tax Office` → `Brown Housing` → `Tax Office update` → `Bank` → `Broken Heater`) in server integration tests and verify 320/375/1024px layouts.
+
+- [ ] **ONB-01 — One-page country setup, shared country clocks and quick rest.**
+      Replace the multi-screen country/avatar/name flow with one short first-run
+      screen. A player chooses one of the 247 authored countries and a valid
+      character name; the server atomically assigns the country's shared
+      immutable clock world and the existing generic starter location. Sleep
+      becomes a five-second rest that restores energy without moving world time.
+      Implement only one numbered slice per request, keep each slice green, and
+      do not start the next slice automatically.
+  - [ ] **ONB-01.7 — Legacy clock cleanup and release verification.** `[Model: Gemini Flash]` *(Migration `033_remove_per_player_clock.sql` and `apps/server/src/tests/legacy-clock-cleanup.integration.test.ts` already exist; verify remaining references, update docs, and run checks.)*
+        Verify repository search finds `clock_time`/`clock_anchor`/rebase/time-skip names only in historical migrations/tests (note: `clock_rate` on `worlds` is the active 6× world clock), update `docs/GAME.md` and `docs/TECH.md` with the final durable behavior, and run `content:validate`, `lint`, `typecheck`, `test`, `build`, `test:integration`, and `check:pwa`.
+
+- [ ] **NPC speech audio prototype (Azure TTS + client DSP).** Complete the
+      following slices in order. Keep the test scope to a few shared lines,
+      NPC-specific lines, and AI fallback replies for one NPC. Do not mark the
+      parent complete until every slice passes.
+  - [ ] **S1 — NPC gender content and approval.** `[Model: Gemini Flash]` *(Migrations `023_npc_gender.sql`, `024_npc_gender_values.sql` and `gender` fields in `content/seed/npcs.json` & `street-npcs.json` already exist.)*
+        Verify schema validation requires `gender` (`male` or `female`) on every NPC (confirm removing one `gender` makes `pnpm content:validate` fail), and list the existing NPC `gender` table for owner approval.
+  - [ ] **S8 — End-to-end mobile verification.** With the existing test account,
+        verify audio quality, response time and CPU behavior on supported mobile
+        browsers, plus fixed/AI reuse, emotion/style, signed-URL expiry and
+        stale AI cleanup. Record only concise results here by marking verified
+        slices; then collapse the completed parent into DONE.
+    - [x] Focused automated checks: fixed/AI reuse, emotion/style mapping,
+          signed-URL retry behavior and stale AI cleanup (2026-10-20).
+    - [x] Authenticated Chromium check: replay works without console errors and
+          dialogue has no horizontal overflow at 320/375 px (2026-10-20).
+    - [ ] `[Manual]` Physical Android Chrome: audio quality, response time and CPU
+          behavior.
+    - [ ] `[Manual]` Physical iOS Safari: audio quality, response time and CPU behavior.
+    - [ ] `[Manual]` Live signed-URL expiry and fixed/AI cache reuse against local storage.
+
+- [ ] **Shop polish follow-up (browser checks only).** `[Manual]` Code, 173 unit tests,
+      typecheck, lint, build, content and PWA checks already pass. Remaining:
+      refresh the old cached PWA, then check both shop maps, conversations, NPC
+      movement and 320/375/1024px layouts with the existing test account. Done
+      when: all these browser checks pass.
+
+## BLOCKED — start only after the Open decisions below are answered
+
+- [ ] **P1 — Hosted Supabase.** `[Manual]` Migrations, seed and production Auth settings.
+      Done when: a new account can sign in on the hosted project.
+- [ ] **P2 — Hosting, CORS and rate limits.** `[Manual]` + `[Model: Gemini Flash]` (config/env) HTTPS for the app and the server.
+      Done when: the app works on a public address.
+- [ ] **P3 — Privacy note.** `[Model: Gemini Flash]` *(Unblocked for implementation; run right after `T45.0` before `P1`/`P2` launch.)* Short note: speech audio may go to the browser
+      vendor; the optional ID card photo is private and removed with the
+      account. Done when: the note is shown in the app.
+
+## LATER — only when explicitly requested and policies are decided
+
+- [ ] **T43 — Dual-Mode Architecture (Kid & Adult) & Pluggable Job Minigame Framework (Paused for Survival Abroad MVP focus; `T43.a` preserved in Done).**
+      Build an adaptive learning architecture where English is the primary tool to progress,
+      work, and interact. Both modes share the underlying engine while dynamically adapting
+      visuals, navigation, HUD, dialogue inputs, and minigames based on `userMode: 'kid' | 'adult'`.
+      All voice and pronunciation features use the project's studio TTS architecture (Kokoro-82M
+      offline MP3s + Azure Neural TTS via `createProcessedAudio` with `@soundtouchjs/audio-worklet` DSP),
+      strictly eliminating robotic browser Web Speech synthesis.
+  - [x] **T43.a — Core Contracts, userMode Persistence & Dual Input Shell.** Add
+        `userMode` to `playerPreferencesSchema` and database migration; implement CSS
+        theme tokens, settings mode toggle, touch `VirtualJoystick`, `KidDialogueInput`,
+        `AdultDialogueInput`, `GrammarFeedbackTag`, and baseline `JobShellModal` + `AssemblyEngine`.
+  - [ ] **T43.b1 — Wordbook Data Catalog & Kokoro Offline Audio Helper.** `[Model: Gemini Flash]`
+        Create `apps/game/src/features/learning/wordbook-data.ts` (Kid phonics/emoji items + Adult `A1/A2/B1` CEFR entries with definitions and example sentences) and a small playback helper wrapping `createProcessedAudio` (`apps/game/src/speech/processed-audio.ts`) backed by pre-generated Kokoro-82M MP3s (`kokoro-js` in `package.json`) — zero `window.speechSynthesis`.
+  - [ ] **T43.b2 — Wordbook HUD Trigger & Modal View.** `[Model: Gemini Flash]`
+        Add the `📖` Wordbook HUD button in `StationScreen.tsx` (following the `<1024px` Mobile HUD rule) and `apps/game/src/features/learning/WordbookModal.tsx`: Kid Mode renders illustrated flashcards with phonics + audio replay; Adult Mode renders searchable `A1/A2/B1` CEFR vocabulary lists with audio replay, using semantic `--color-*` tokens only.
+  - [ ] **T43.c — Contextual Dynamic Word Cards Tray for Dialogue.** `[Model: Gemini Flash]`
+        Create pure mapper `apps/game/src/features/dialogue/word-cards.ts` resolving `WordCard[]` from active `npcId`, `nodeId`, and venue/quest vocabulary; wire into `KidDialogueInput.tsx` (`cards` + `onSpeakWord` using the `T43.b1` `createProcessedAudio` helper) replacing `DEFAULT_KID_WORD_CARDS` fallback when contextual cards exist.
+  - [ ] **T43.d1 — Server Job Completion Endpoint & Trigger Metadata.** `[Model: Gemini Hydrogen]`
+        Add optional `jobTrigger` (`{ jobId, ticket }`) to `turnMetadataSchema` in `packages/shared/src/conversations.ts` and emit it when seller/NPC order dialogue confirms; add transactional, idempotent `POST /jobs/complete` accepting `JobShiftReport` (`job-engine.ts`) in NestJS (`economy` / `jobs` module) using `wallet_ledger` (`idempotency_key = job:<idempotencyKey>`) and server-side reward lookup by `jobId` (never trusting client reward numbers).
+  - [ ] **T43.d2 — Client Dialogue ↔ JobShellModal Bridge.** `[Model: Gemini Hydrogen]`
+        Update `apps/game/src/features/shops/ShopConversation.tsx` (replacing the manual `sampleJobTicket` trigger) and `api/client.ts`: auto-open `JobShellModal` when `turn.jobTrigger` arrives, submit `JobShiftReport` to `POST /jobs/complete`, refresh player XP/coins (`refreshPlayer(true)`), and post the post-shift completion reply back into the conversation.
+  - [ ] **T43.e1 — Job Gameplay Archetype: Sorting & Classification Engine.** `[Model: Gemini Flash]`
+        Implement `apps/game/src/features/jobs/engines/SortingEngine.tsx` matching `JobTicket.sortingBins` and `AssemblyEngine.tsx` report contract (`JobShiftReport`, `calculateJobStars`). Use touch-friendly tap-to-assign (plus optional pointer/drag) so mobile `320px/375px` works without new drag libraries; wire `sorting` case in `JobShellModal.tsx`.
+  - [ ] **T43.e2 — Job Gameplay Archetype: Matching & Inspection Engine.** `[Model: Gemini Flash]`
+        Implement `apps/game/src/features/jobs/engines/MatchingEngine.tsx` matching `JobTicket.matchingCriteria` for document/stamp inspection (airport passport control, tax office approval) returning `JobShiftReport`; wire `matching` case in `JobShellModal.tsx`.
+  - [ ] **T43.e3 — Job Gameplay Archetype: Precision Gauge & Timing Engine.** `[Model: Gemini Flash]`
+        Extend `JobTicket` in `packages/shared/src/job-engine.ts` with optional `timingConfig` (`targetMin`, `targetMax`, `speedMs`) and implement `apps/game/src/features/jobs/engines/TimingEngine.tsx` for slider/meter precision sweet spots returning `JobShiftReport`; wire `timing` case in `JobShellModal.tsx`.
+  - [ ] **T43.e4 — Multi-Industry Job Registry & Sample Shift Scenarios.** `[Model: Gemini Flash]`
+        Expand `apps/game/src/features/jobs/registry/job-registry.ts` and `sample-configs/` with sample jobs across all 4 archetypes (Barista, Mail Sorter, Passport Inspector) including customer `JobTicket` configs and unit tests for `calculateJobStars` / config validity.
+  - [ ] **T43.f — Overworld Proximity Interaction Bubbles & Themed Mode Signage.** `[Model: Gemini Hydrogen]`
+        Extract bubble/signage helper `apps/game/src/features/npcs/npc-bubbles.ts` (avoid bloating `create-station-game.ts`), add `setUserMode(mode: UserMode)` on `StationGame` (`types/gameplay/world.ts`), and render floating proximity bubbles above nearby NPCs + mode-themed venue signage overlays (Kid icons vs Adult English signs) using `UI_COLORS`.
+  - [ ] **T43.g — Full Integration & Verification.** `[Model: Gemini Hydrogen]`
+        Add focused unit/component tests across Kid & Adult modes and new job engines; run `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm content:validate`, `pnpm build`, and `pnpm check:pwa`.
+
+- [ ] **MAP-01 — Unified data-driven map collision, movement & A\* pathfinding (Paused until after live MVP playtest).**
       Replace the 4 fragmented hardcoded navigation/collision implementations
       (`town-street-collision.json`, `station-navigation.ts`, `shop-navigation.ts`,
       airport obstacles) with one pure-TS SDF collision engine, gradient wall-sliding
@@ -476,18 +527,6 @@ database: https://wedjinchhlybabstcchp.supabase.co
         colliders, unscaled art-space `(x, y)` cursor readout, and JSON export) and add
         a concise "How to add a map" doc. Done when: `?collision` works on all 8 maps
         (disabled in production builds) and `[Manual]` walk-through passes on all 8 maps.
-
-## BLOCKED — start only after the Open decisions below are answered
-
-- [ ] **P1 — Hosted Supabase.** `[Manual]` Migrations, seed and production Auth settings.
-      Done when: a new account can sign in on the hosted project.
-- [ ] **P2 — Hosting, CORS and rate limits.** `[Manual]` + `[Model: Gemini Flash]` (config/env) HTTPS for the app and the server.
-      Done when: the app works on a public address.
-- [ ] **P3 — Privacy note.** `[Model: Gemini Flash]` Short note: speech audio may go to the browser
-      vendor; the optional ID card photo is private and removed with the
-      account. Done when: the note is shown in the app.
-
-## LATER — only when explicitly requested and policies are decided
 
 - [ ] **T44 — Production Azure Neural TTS Prewarm & Voice Coverage (Deferred — Implement once API key is available).**
       Free Azure Speech API quota is currently exhausted; only 50 cached clips exist in `public.speech_audio_cache` (`en-US-AndrewNeural`: 23, `en-US-AvaNeural`: 20, `en-US-JennyNeural`: 7), and `prewarmTaxOfficeSpeech` in `apps/server/scripts/seed.mjs` fails until valid Azure Speech API credentials are configured. Once an active Azure Speech API key is available (e.g. on production), re-run `pnpm --filter server seed` and prewarm/verify Azure Neural TTS playback across all maps & NPCs missing cached voices:
@@ -690,6 +729,18 @@ database: https://wedjinchhlybabstcchp.supabase.co
 - Starter-city expansion and final game name; technical character-name policy.
 - Optional improvements: consolidate local vs server-authored dialogue, share
   suitable intent/grammar helpers, useful-vocabulary recording.
+- Housing & Bank (`T47`) owner gates before starting `T47.a`–`T47.f`:
+  1. Art assets & Town Street coordinates: confirm entrance portal positions on
+     `loc_town_street` for `loc_housing` and `loc_bank`, and approve new
+     backgrounds + `npc_brown` / `npc_sam` sprites/portraits under
+     `docs/art-direction/STYLE.md`.
+  2. ID-card address policy conflict (`T36.f`): resolve whether renting a flat
+     updates the ID card directly via `setIdCardAddress(userId, address)` or
+     requires the player to return to Tax Office to update their address in
+     conversation, and whether `q_find_flat` / `q_open_bank_account` require
+     `hasIdCard` / `hasAddress`.
+  3. Rent prices (`loc_housing`): supply/approve exact flat rent amounts in
+     coins (`$`).
 
 D16 cancels native Expo/WebView delivery. Items in LATER are not authority to
 implement extra features during the current task.
