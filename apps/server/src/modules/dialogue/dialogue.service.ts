@@ -73,7 +73,15 @@ function asksForDirectionsInput(input: NormalizedInput): boolean {
     || input.clauses.some(asksForDirections);
 }
 
-const REFUSAL_PATTERN = /\b(?:(?:don't|do not|not|never)\s+(?:want|need|like|request|ask|asking)|(?:no|not)\s+(?:a\s+|the\s+)?(?:bus\s+)?tickets?)\b/;
+export const REFUSAL_PATTERN = /\b(?:(?:don't|do not|not|never)\s+(?:want|need|like|request|ask|asking)|(?:no|not)\s+(?:a\s+|the\s+)?(?:bus\s+)?tickets?)\b/;
+
+function isNormalizedRefusal(normalized: NormalizedInput): boolean {
+  return REFUSAL_PATTERN.test(normalized.raw) || REFUSAL_PATTERN.test(normalized.expanded);
+}
+
+export function isRefusal(input: string): boolean {
+  return isNormalizedRefusal(normalizeInput(input));
+}
 
 function isIncompleteQuestion(input: string): boolean {
   if (/^(?:how|where) are you$/.test(input)) return false;
@@ -116,7 +124,7 @@ export class DialogueService {
       if (clarification) return { ...this.render(clarification, context, null), misunderstood: false };
     }
     // Do not turn an explicit refusal into a positive request.
-    const refused = REFUSAL_PATTERN.test(normalized.raw) || REFUSAL_PATTERN.test(normalized.expanded);
+    const refused = isNormalizedRefusal(normalized);
     if (context.npcId === 'npc_airport_agent' && !refused) {
       const countries = context.countries ?? (await this.cache.getCountries().catch(() => []));
       const matched = matchCountry(input, countries);
@@ -158,6 +166,37 @@ export class DialogueService {
     const repeat = groups[2]?.find(entry => entry.node.id === 'global_repeat');
     if (repeat) return this.render(repeat, context, null);
     throw new ServiceUnavailableException('Dialogue fallback is unavailable.');
+  }
+
+  /** Authored intent names AI may pick from: current node's, else the opening node's (e.g. after *_repeat). */
+  async candidateIntents(context: DialogueContext, openingNodeId: string): Promise<string[]> {
+    return (await this.candidateIntentEntries(context, openingNodeId)).map(item => item.intent.name);
+  }
+
+  /** Follows an authored intent chosen by AI; null when the name or its target is not authored. */
+  async followIntent(context: DialogueContext, name: string, openingNodeId: string): Promise<DialogueReply | null> {
+    const found = (await this.candidateIntentEntries(context, openingNodeId)).find(item => item.intent.name === name);
+    if (!found) return null;
+    const target = found.applicable.find(entry => entry.node.id === found.intent.next);
+    if (!target) return null;
+    return this.render(target, context, name, found.applicable.find(entry => entry.node.id === 'global_missing_fact'));
+  }
+
+  private async candidateIntentEntries(context: DialogueContext, openingNodeId: string) {
+    if (!context.currentNodeId) return [];
+    const all = await this.cache.getNodes();
+    const applicable = [
+      ...all.filter(entry => entry.scope === 'npc' && entry.npcId === context.npcId),
+      ...all.filter(entry => entry.scope === 'role' && entry.roleId === context.roleId),
+      ...all.filter(entry => entry.scope === 'global'),
+    ];
+    const withIntents = (id: string) => applicable.find(entry => entry.node.id === id)?.node.intents ?? [];
+    const intents = withIntents(context.currentNodeId).length ? withIntents(context.currentNodeId) : withIntents(openingNodeId);
+    const seen = new Set<string>();
+    return intents
+      .filter(intent => !(context.npcId === 'npc_airport_agent' && intent.name === 'state_destination_country'))
+      .filter(intent => !seen.has(intent.name) && !!seen.add(intent.name))
+      .map(intent => ({ intent, applicable }));
   }
 
   private render(entry: CachedDialogueNode, context: DialogueContext, intent: string | null,

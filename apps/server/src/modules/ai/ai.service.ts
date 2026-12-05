@@ -7,7 +7,7 @@ import {
 import { DialogueContext, DialogueService } from '../dialogue/dialogue.service';
 import { AI_PROVIDER, AiProvider, AiPrompt } from './ai-provider';
 import { isSafeAiOutput, safeAiInput } from './ai-safety';
-import { intentClassificationPrompt, validateAiIntentOutput } from './prompts';
+import { intentClassificationPrompt, nodeIntentPrompt, validateAiIntentOutput, validateNodeIntentOutput } from './prompts';
 
 export const AI_REPLY_TIMEOUT_MS = 20_000;
 
@@ -20,7 +20,7 @@ export interface AiIntentContext {
   readonly [key: string]: unknown;
 }
 
-function collectRedactedTerms(context: AiIntentContext): string[] {
+function collectRedactedTerms(context: Pick<AiIntentContext, 'npcId' | 'privateNames'>): string[] {
   const terms = new Set<string>();
   for (const name of context.privateNames ?? []) {
     if (typeof name === 'string' && name.trim().length >= 2) terms.add(name.trim());
@@ -189,6 +189,44 @@ export class AiService {
   private streamResult(text: string, provider: string, model: string, inputTokens: number): AiReplyResult {
     const clean = text.trim();
     return { text: clean, provider, model, inputTokens, outputTokens: estimatedTokens(clean), fallback: false, usedProvider: true };
+  }
+
+  /** Picks one authored node intent name, or null (fail-closed). Never produces player-facing text. */
+  async classifyNodeIntent(
+    context: DialogueContext,
+    text: string,
+    names: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<string | null> {
+    if (!this.enabled || names.length === 0) return null;
+    const safeRaw = safeAiInput(text);
+    if (!safeRaw) return null;
+    const safeText = safeAiInput(scrubIntentInput(safeRaw, collectRedactedTerms(context)));
+    if (!safeText) return null;
+    if (signal?.aborted) throw signal.reason instanceof Error ? signal.reason : new Error('AI intent classification cancelled.');
+    const controller = new AbortController();
+    const cancel = (): void => controller.abort(signal?.reason);
+    signal?.addEventListener('abort', cancel, { once: true });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeout = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error('AI intent classification timed out.'));
+          controller.abort();
+        }, AI_REPLY_TIMEOUT_MS);
+      });
+      const reply = await Promise.race([
+        this.provider.reply({ npcId: context.npcId, text: safeText, prompt: nodeIntentPrompt(names) }, controller.signal),
+        timeout,
+      ]);
+      return validateNodeIntentOutput(reply, names);
+    } catch {
+      if (signal?.aborted) throw signal.reason instanceof Error ? signal.reason : new Error('AI intent classification cancelled.');
+      return null;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
+    }
   }
 
   async classifyIntent(
