@@ -121,3 +121,33 @@ export function validateAiIntentOutput(
   }
   return parsed.data;
 }
+
+export function nodeIntentPrompt(names: readonly string[]): AiPrompt {
+  return {
+    system: [
+      'Pick which authored conversation intent best matches the learner message.',
+      `Allowed intents: [${names.join(', ')}, unknown].`,
+      'Choose only from the allowed intents; use "unknown" when none clearly fits. Never invent intents, state changes, prices, rewards or personal data.',
+      'Return strict JSON only: {"intent":"<allowed_intent>","confidence":0.0}.',
+    ].join(' '),
+    history: [],
+  };
+}
+
+export function validateNodeIntentOutput(rawOutput: unknown, names: readonly string[]): string | null {
+  if (typeof rawOutput !== 'string' || !rawOutput.trim()) return null;
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(rawOutput);
+  } catch {
+    return null;
+  }
+  if (typeof decoded !== 'object' || decoded === null || Array.isArray(decoded)) return null;
+  const record = decoded as Record<string, unknown>;
+  if (Object.keys(record).some(key => key !== 'intent' && key !== 'confidence')) return null;
+  const { intent, confidence } = record;
+  if (typeof intent !== 'string' || !names.includes(intent)) return null;
+  if (typeof confidence !== 'number' || !Number.isFinite(confidence) || confidence > 1
+    || confidence < AI_INTENT_CONFIDENCE_THRESHOLD) return null;
+  return intent;
+}

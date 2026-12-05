@@ -11,11 +11,13 @@ import {
   type TurnMetadata,
 } from '@life-abroad/shared';
 import type { PoolClient } from 'pg';
-import { DialogueService, type DialogueContext } from '../dialogue/dialogue.service';
+import { DialogueService, isRefusal, type DialogueContext, type DialogueReply } from '../dialogue/dialogue.service';
+import { AiService } from '../ai/ai.service';
+import { AiUsageService } from '../ai/ai-usage.service';
 import { LifeService } from '../life/life.service';
 import { CoffeeQuestService } from '../quests/coffee-quest.service';
 import { QuestsService } from '../quests/quests.service';
-import { sellerState, type ConversationRow } from './conversations.repository';
+import { openingNodeIdForNpc, sellerState, type ConversationRow } from './conversations.repository';
 import { SellerService } from './seller.service';
 import { IdCardApplicationService } from './id-card-application.service';
 
@@ -35,6 +37,8 @@ export interface ScriptedConversationReply {
   responseText: string;
 }
 
+const CHIT_CHAT_NODE_IDS = new Set(['global_topics', 'global_everyday_routes']);
+
 const isCafeSeller = (npcId: string): boolean =>
   (CAFE_SELLER_NPC_IDS as readonly string[]).includes(npcId);
 
@@ -47,6 +51,8 @@ export class ConversationScriptedReplyService {
     private readonly seller: SellerService,
     private readonly coffee: CoffeeQuestService,
     private readonly idCardApplications: IdCardApplicationService,
+    private readonly ai: AiService,
+    private readonly aiUsage: AiUsageService,
   ) {}
 
   async resolve(
@@ -95,7 +101,8 @@ export class ConversationScriptedReplyService {
       return this.resolveSeller(options);
     }
 
-    const reply = await this.dialogue.reply(context, request.text);
+    let reply = await this.dialogue.reply(context, request.text);
+    if (reply.misunderstood) reply = (await this.followAiIntent(client, userId, conversation, context, request.text)) ?? reply;
     let responseText = reply.text;
     let nodeId = reply.node.id;
     if (receptionist && reply.intent) {
@@ -135,6 +142,33 @@ export class ConversationScriptedReplyService {
           : {}),
       },
     };
+  }
+
+  // AI only picks an authored intent name; the server follows its authored `next`. Fail-closed.
+  private async followAiIntent(
+    client: PoolClient,
+    userId: string,
+    conversation: ConversationRow,
+    context: DialogueContext,
+    text: string,
+  ): Promise<DialogueReply | null> {
+    const npcId = conversation.npc_id;
+    if (
+      !context.currentNodeId ||
+      CHIT_CHAT_NODE_IDS.has(context.currentNodeId) ||
+      !this.ai.enabled ||
+      isRefusal(text) ||
+      (TAX_OFFICE_NPC_IDS as readonly string[]).includes(npcId) ||
+      (SHOP_NPC_IDS as readonly string[]).includes(npcId) ||
+      (await this.aiUsage.limited(client, userId))
+    ) {
+      return null;
+    }
+    const opening = openingNodeIdForNpc(npcId);
+    const names = await this.dialogue.candidateIntents(context, opening);
+    if (names.length === 0) return null;
+    const name = await this.ai.classifyNodeIntent(context, text, names);
+    return name ? this.dialogue.followIntent(context, name, opening) : null;
   }
 
   private async resolveSeller(
