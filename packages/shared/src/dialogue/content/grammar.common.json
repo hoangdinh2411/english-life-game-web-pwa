@@ -2,7 +2,7 @@
   "rules": [
     {
       "id": "want_to",
-      "pattern": "\\b(I want) (get|buy|find|open|apply|visit)\\b",
+      "pattern": "\\b(I want) (get|buy|find|open|apply|visit|fly|check|go|travel)\\b",
       "replacement": "$1 to $2",
       "reason": "Use “to” before a verb after “want”."
     },

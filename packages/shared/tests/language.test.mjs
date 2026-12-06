@@ -60,6 +60,10 @@ test('grammar transforms player wording across domains and composes rules', () =
   assert.equal(feedback.improved, 'I want to get an ID card.');
   assert.equal(feedback.question, 'you want to get an ID card');
   assert.equal(checkGrammar('I want to get an ID card'), undefined);
+  const airportFeedback = checkGrammar('I want fly to Sweden');
+  assert.equal(airportFeedback.improved, 'I want to fly to Sweden.');
+  assert.equal(airportFeedback.question, 'you want to fly to Sweden');
+  assert.equal(checkGrammar('I want to fly to Sweden'), undefined);
 });
 
 test('different document requests and follow-up answers reach the same meaning', () => {

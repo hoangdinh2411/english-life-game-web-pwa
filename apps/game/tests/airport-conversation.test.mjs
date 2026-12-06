@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { GrammarFeedbackTag } from '../src/features/dialogue/GrammarFeedbackTag.tsx';
 import { createAirportSendHandler, matchCountry } from '../src/features/npcs/airport-country.ts';
 
 const COUNTRIES = [
@@ -131,4 +134,13 @@ test('createAirportSendHandler still sends message when server reports destinati
   const sent = await sendHandler('Japan');
   assert.equal(sent, true);
   assert.deepEqual(events, ['onDestinationSelected', 'send:Japan']);
+});
+
+test('GrammarFeedbackTag renders a grammar tip for airport turn errors and nothing for natural English', () => {
+  const withError = renderToStaticMarkup(createElement(GrammarFeedbackTag, { text: 'I want fly to Sweden' }));
+  assert.match(withError, /Tip:/);
+  assert.match(withError, /I want to fly to Sweden\./);
+
+  const natural = renderToStaticMarkup(createElement(GrammarFeedbackTag, { text: 'I want to fly to Sweden.' }));
+  assert.equal(natural, '');
 });
