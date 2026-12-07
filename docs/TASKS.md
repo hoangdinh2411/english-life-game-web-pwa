@@ -4,7 +4,7 @@ Current client: **Vite + React DOM + TypeScript + Phaser 4 + PWA (D16)**.
 Native/Expo/WebView tasks are retired.
 
 Done: NPC-01–NPC-09; ONB-01.1–ONB-01.6, ONB-01.8; T36a–T36g; T38.1–T38.6;
-T39.1–T39.5; T40.a–T40.e; T41.a–T41.d; T42.a–T42.e, T42.e2a–T42.e2b, T42.f, T42.g1, T42.g2a–T42.g2b, T42.h, T42.i, T42.i2a–T42.i2c2; S2–S7; T43.a.
+T39.1–T39.5; T40.a–T40.e; T41.a–T41.d; T42.a–T42.e, T42.e2a–T42.e2b, T42.f, T42.g1, T42.g2a–T42.g2b, T42.h, T42.i, T42.i2a–T42.i2c2, T42.j; S2–S7; T43.a.
 
 ## How to work
 
@@ -138,7 +138,7 @@ database: https://wedjinchhlybabstcchp.supabase.co
         - [x] **T42.i2b — Shared Input Normalization for `DialogueService`.** `[Model: Gemini Hydrogen]` Export the lexicon normalizer from `packages/shared/src/dialogue/intent-detector.ts` (fillers, contractions, clause split) and apply it in `dialogue.service.ts` by matching against **both** raw normalized text and filler-stripped/contraction-expanded text (so existing keywords containing articles/fillers like `"excuse me"`, `"check in my luggage"`, `"a ticket"` never break). No content changes; run existing dialogue tests + `pnpm content:validate`.
         - [x] **T42.i2c1 — AI Node-Intent Fallback (no AI recast).** `[Model: Gemini Hydrogen]` When rules miss and the current node (or the NPC's opening node if it has none) has `intents`, ask AI to choose one of that node's `intents[].name` (or `unknown`) as strict JSON (`{intent, confidence}`, confidence >= 0.75, name in allowlist) and follow its `next` via `DialogueService`. Files: `prompts.ts`, `ai.service.ts` (`classifyNodeIntent`), `dialogue.service.ts`, `conversation-scripted-reply.service.ts` + new test. Exclude chit-chat nodes, `TAX_OFFICE_NPC_IDS`, `SHOP_NPC_IDS`, explicit refusals, and `state_destination_country` on `npc_airport_agent` (`matchCountry` stays authoritative). Honor `ai.enabled`, `aiUsage.limited`, timeout; no `content/` changes. Tests: valid choice, invalid/low-confidence/bad-JSON/timeout/error → rule result, refusal guard, excluded NPCs, AI disabled, usage limit.
         - [x] **T42.i2c2 — Subtle Airport Recast Verification.** `[Model: Gemini Flash]` Keep the deterministic `recast()` in `conversation-reply-enrichment.service.ts` (works with AI off; `conversation-coach.test.ts` unchanged). Add airport-phrase rules to `packages/shared/src/dialogue/content/grammar.common.json` (e.g. "I want fly to Sweden" → "I want to fly to Sweden") and tests in `packages/shared/tests` + `conversation-coach.test.ts`; add a small client test that `<GrammarFeedbackTag />` renders on airport turns in adult mode. No AI-written recasts (deferred).
-  - [ ] **T42.j — Integration Testing & Full Verification.** `[Model: Gemini Hydrogen]`
+  - [x] **T42.j — Integration Testing & Full Verification.** `[Model: Gemini Hydrogen]`
         Update `apps/server/src/tests/players.integration.test.ts` and `first-run.integration.test.ts` to cover `POST /players/passport`, `POST /players/destination-country`, airport check-in, and baggage claim; run `pnpm typecheck`, `pnpm test`, `pnpm content:validate`, and `pnpm test:integration`.
 
 - [ ] **T36 — ID card quest (guided, step by step).** The only guided quest: the

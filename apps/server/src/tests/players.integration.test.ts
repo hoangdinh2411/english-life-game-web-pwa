@@ -312,6 +312,58 @@ test('T42.e2b airport check-in passport creation and atomic destination country 
     assert.equal(dbLocked.rows[0]?.current_city_id, locked.character.cityId);
 
     assert.equal((await call('/players/destination-country', { countryId: secondCountry.id })).status, 409);
+
+    const openAgentRes = await call('/conversations', { npcId: 'npc_airport_agent', includeSpeech: false });
+    assert.equal(openAgentRes.status, 201);
+    const agentConversation = await openAgentRes.json() as { id: string; npcId: string };
+    assert.equal(agentConversation.npcId, 'npc_airport_agent');
+
+    const sendAgent = async (text: string) => {
+      const response = await call(`/conversations/${agentConversation.id}/messages`, {
+        clientMessageId: randomUUID(),
+        text,
+      });
+      assert.equal(response.status, 201, `Expected 201 for "${text}"`);
+      return await response.json() as {
+        intent: string | null;
+        misunderstood: boolean;
+        closeConversation?: true;
+        npcMessage: { text: string };
+      };
+    };
+
+    const negatedTurn = await sendAgent(`Not ${firstCountry.name}`);
+    assert.equal(negatedTurn.intent, null);
+    assert.equal(negatedTurn.misunderstood, true);
+    assert.equal(negatedTurn.closeConversation, undefined);
+
+    const helloTurn = await sendAgent('Hello');
+    assert.equal(helloTurn.intent, 'greet');
+    assert.equal(helloTurn.misunderstood, false);
+    assert.equal(helloTurn.closeConversation, undefined);
+
+    const wrongCountryTurn = await sendAgent(secondCountry.name);
+    assert.equal(wrongCountryTurn.intent, null);
+    assert.equal(wrongCountryTurn.misunderstood, true);
+    assert.equal(wrongCountryTurn.closeConversation, undefined);
+
+    const checkedInTurn = await sendAgent(`I will fly to ${firstCountry.name}`);
+    assert.equal(checkedInTurn.intent, 'state_destination_country');
+    assert.equal(checkedInTurn.misunderstood, false);
+    assert.equal(checkedInTurn.closeConversation, true);
+    assert.ok(checkedInTurn.npcMessage.text.includes(firstCountry.name));
+    assert.ok(!checkedInTurn.npcMessage.text.includes('{countryName}'));
+
+    const firstClaimRes = await call('/players/claim-baggage', { idempotencyKey: randomUUID() });
+    assert.equal(firstClaimRes.status, 201);
+    assert.deepEqual(await firstClaimRes.json(), { claimed: true, coinsGranted: 500, coins: 500 });
+
+    const replayClaimRes = await call('/players/claim-baggage', { idempotencyKey: randomUUID() });
+    assert.equal(replayClaimRes.status, 201);
+    assert.deepEqual(await replayClaimRes.json(), { claimed: true, coinsGranted: 0, coins: 500 });
+
+    const afterClaimMe = await (await call('/me')).json() as { stats: { xp: number; coins: number } };
+    assert.deepEqual(afterClaimMe.stats, { xp: 0, coins: 500 });
   } finally {
     if (userId) await database.query('DELETE FROM auth.users WHERE id = $1', [userId]);
     await app.close();
