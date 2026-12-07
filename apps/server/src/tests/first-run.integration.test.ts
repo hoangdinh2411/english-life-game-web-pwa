@@ -69,9 +69,9 @@ test('ONB-01.2 creates one character, grant and country world with idempotent co
         user: { id: userId, email, displayName: 'Existing test player' },
         character: {
           id: userId, userId, name: 'Åse-Li', gender: 'female', cityId: 'city_maplewood', countryId: 'country_sweden', countryName: 'Sweden',
-          avatarId: 'avatar_traveler_01', lastLocation: { mapId: 'loc_station', placeId: 'loc_station', x: 768, y: 370 },
+          avatarId: 'avatar_traveler_01', lastLocation: { mapId: 'loc_airport_departure', placeId: 'loc_airport_departure', x: 768, y: 370 },
         },
-        stats: { xp: 0, coins: 500 }, inventory: [], questProgress: [],
+        stats: { xp: 0, coins: 0 }, inventory: [], questProgress: [],
       });
       assert.equal((await call({ name: 'Åse Lo', countryId: 'country_sweden', gender: 'female' })).status, 409);
       assert.equal((await call({ name: ' Åse-Li ', countryId: 'country_sweden', gender: 'female' })).status, 201);
@@ -81,12 +81,24 @@ test('ONB-01.2 creates one character, grant and country world with idempotent co
         world_id,outfit,gender FROM characters WHERE user_id=$1`, [userId])).rows[0];
       assert.deepEqual(character, {
         name: 'Åse-Li', country_id: 'country_sweden', current_city_id: 'city_maplewood',
-        current_map_id: 'loc_station', current_place_id: 'loc_station', world_id: character.world_id,
+        current_map_id: 'loc_airport_departure', current_place_id: 'loc_airport_departure', world_id: character.world_id,
         outfit: { avatarId: 'avatar_traveler_01' }, gender: 'female',
       });
       assert.ok(character.world_id);
       assert.equal((await pool.query(`SELECT count(*)::int AS count FROM worlds
         WHERE country_id='country_sweden'`)).rows[0].count, 1);
+      assert.equal((await pool.query(`SELECT count(*)::int AS count FROM wallet_ledger
+        WHERE user_id=$1 AND idempotency_key='starting_balance'`, [userId])).rows[0].count, 0);
+      assert.equal((await pool.query('SELECT coins FROM player_stats WHERE user_id=$1', [userId])).rows[0].coins, 0);
+
+      const claimBaggage = (idempotencyKey: string) =>
+        fetch(`${base}/players/claim-baggage`, { method: 'POST', headers, body: JSON.stringify({ idempotencyKey }) });
+      const firstClaim = await claimBaggage(randomUUID());
+      assert.equal(firstClaim.status, 201);
+      assert.deepEqual(await firstClaim.json(), { claimed: true, coinsGranted: 500, coins: 500 });
+      const replayClaim = await claimBaggage(randomUUID());
+      assert.equal(replayClaim.status, 201);
+      assert.deepEqual(await replayClaim.json(), { claimed: true, coinsGranted: 0, coins: 500 });
       assert.equal((await pool.query(`SELECT count(*)::int AS count FROM wallet_ledger
         WHERE user_id=$1 AND idempotency_key='starting_balance'`, [userId])).rows[0].count, 1);
       assert.equal((await pool.query('SELECT coins FROM player_stats WHERE user_id=$1', [userId])).rows[0].coins, 500);
