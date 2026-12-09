@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { formatCalendarDate, generateIdCardNumber } from './id-card-number';
 import type { PoolClient } from 'pg';
@@ -9,6 +9,7 @@ import { SupabaseIdCardPhotoStorage } from './id-card-photo.storage';
 import { IdCardApplicationContentService } from '../conversations/id-card-application-content.service';
 import { ConversationSpeechService } from '../speech/conversation-speech.service';
 import { conversationNpcSchema } from '@life-abroad/shared';
+import { IdCardQuestService } from '../quests/id-card-quest.service';
 
 interface ApplicationRow {
   current_field: string; name: string | null; date_of_birth: Date | null; address: string | null;
@@ -40,7 +41,8 @@ function normalizeAddress(address: string | null): string | null {
 export class IdCardService {
   constructor(private readonly database: DatabaseService, private readonly images: IdCardImageService,
     private readonly storage: SupabaseIdCardPhotoStorage, private readonly content: IdCardApplicationContentService,
-    private readonly speech: ConversationSpeechService) {}
+    private readonly speech: ConversationSpeechService,
+    @Optional() private readonly idCardQuest?: IdCardQuestService) {}
 
   resetApplication(userId: string): Promise<void> {
     return this.database.query('DELETE FROM public.id_card_applications WHERE user_id=$1', [userId])
@@ -125,6 +127,7 @@ export class IdCardService {
             const message = (await client.query<IssuedMessageRow>(`INSERT INTO public.messages
               (conversation_id,sender,text,client_message_id) VALUES ($1,'npc',$2,$3)
               RETURNING id,sender,text,created_at`, [body.conversationId, prompts.issued, body.idempotencyKey])).rows[0]!;
+            await this.idCardQuest?.completeIssue(client, userId, npcId);
             return { photoPath: existing.rows[0].photo_path, message, npcId };
           }
           const application = await this.application(client, userId, body.conversationId);
@@ -140,6 +143,7 @@ export class IdCardService {
             (conversation_id,sender,text,client_message_id) VALUES ($1,'npc',$2,$3)
             RETURNING id,sender,text,created_at`, [body.conversationId, prompts.updated, body.idempotencyKey])).rows[0]!;
           await client.query('DELETE FROM public.id_card_applications WHERE user_id=$1', [userId]);
+          await this.idCardQuest?.completeIssue(client, userId, npcId);
           return { photoPath: photoPath ?? existing.rows[0].photo_path, message, npcId };
         }
         const application = await this.application(client, userId, body.conversationId);
@@ -158,6 +162,7 @@ export class IdCardService {
           (conversation_id,sender,text,client_message_id) VALUES ($1,'npc',$2,$3)
           RETURNING id,sender,text,created_at`, [body.conversationId, prompts.issued, body.idempotencyKey])).rows[0]!;
         await client.query('DELETE FROM public.id_card_applications WHERE user_id=$1', [userId]);
+        await this.idCardQuest?.completeIssue(client, userId, npcId);
         return { photoPath, message, npcId };
       });
       const spokenMessage = await this.speech.message(userId, result.npcId, this.message(result.message));

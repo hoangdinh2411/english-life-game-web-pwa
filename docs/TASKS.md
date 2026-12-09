@@ -3,7 +3,7 @@
 Current client: **Vite + React DOM + TypeScript + Phaser 4 + PWA (D16)**.
 Native/Expo/WebView tasks are retired.
 
-Done: NPC-01–NPC-09; ONB-01.1–ONB-01.6, ONB-01.8; T36a–T36g; T38.1–T38.6;
+Done: NPC-01–NPC-09; ONB-01.1–ONB-01.6, ONB-01.8; T36a–T36g, T36.h1; T38.1–T38.6;
 T39.1–T39.5; T40.a–T40.e; T41.a–T41.d; T42.a–T42.e, T42.e2a–T42.e2b, T42.f, T42.g1, T42.g2a–T42.g2b, T42.h, T42.i, T42.i2a–T42.i2c2, T42.j; S2–S7; T43.a.
 
 ## How to work
@@ -291,7 +291,7 @@ database: https://wedjinchhlybabstcchp.supabase.co
         card, shown after; the panel persists after reload, remains valid when
         the clock is moved forward, and exposes the update hint to pointer and
         keyboard users; no overlap at 320, 375 and 1024 px.
-  - [ ] **h1. Quest wiring (Server & Content).** `[Model: Gemini Hydrogen]`
+  - [x] **h1. Quest wiring (Server & Content).** `[Model: Gemini Hydrogen]`
         Add `q_id_card` (5 ordered steps, default reward none) to `content/seed/quests.json`
         and seed migration; wire idempotent quest completion when `IdCardService.issue`
         succeeds (accepting either `npc_tax_clerk_marcus` or `npc_tax_clerk_nadia`),
