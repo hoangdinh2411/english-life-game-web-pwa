@@ -60,5 +60,16 @@
       { "id": "airport_board_flight", "description": "Proceed through the departure gate to board your flight", "doneWhen": { "intent": "board_flight" } },
       { "id": "airport_claim_baggage", "description": "Claim your suitcase at baggage claim", "doneWhen": { "intent": "claim_baggage" } }
     ]
+  },
+  {
+    "id": "q_id_card", "title": "Get Your ID Card", "requiredLevel": "A1", "npcId": "npc_tax_clerk_marcus",
+    "rewards": { "xp": 0, "coins": 0 },
+    "steps": [
+      { "id": "id_card_visit", "description": "Visit the Tax Office", "doneWhen": { "intent": "visit_tax_office" } },
+      { "id": "id_card_ask", "description": "Ask the clerk about getting an ID card", "doneWhen": { "intent": "ask_id_card" } },
+      { "id": "id_card_apply", "description": "Complete the ID card application", "doneWhen": { "intent": "apply_id_card" } },
+      { "id": "id_card_confirm", "description": "Confirm your ID card details", "doneWhen": { "intent": "confirm_id_card_application" } },
+      { "id": "id_card_receive", "description": "Receive your issued ID card", "doneWhen": { "intent": "receive_id_card" } }
+    ]
   }
 ]
